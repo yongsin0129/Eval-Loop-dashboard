@@ -20,16 +20,20 @@
   },
   "providers": {
     "claude": {
-      "command": "claude"
+      "command": "claude",
+      "extraArgs": []
     },
     "codex": {
-      "command": "codex"
+      "command": "codex",
+      "extraArgs": []
     },
     "agy": {
-      "command": "agy"
+      "command": "agy",
+      "extraArgs": []
     },
     "opencode": {
-      "command": "opencode"
+      "command": "opencode",
+      "extraArgs": []
     },
     "openai-api": {
       "apiBaseUrl": "https://api.openai.com/v1",

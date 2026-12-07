@@ -65,18 +65,24 @@ function assertCliSuccess(
 class ClaudeCliRunner implements AgentRunner {
   readonly provider: ProviderName = 'claude';
   private readonly command: string;
+  private readonly defaultModel?: string;
+  private readonly providerExtraArgs: string[];
 
   constructor(providerCfg?: ProviderConfig) {
     this.command = providerCfg?.command || 'claude';
+    this.defaultModel = providerCfg?.defaultModel || undefined;
+    this.providerExtraArgs = providerCfg?.extraArgs ? [...providerCfg.extraArgs] : [];
   }
 
   async run(request: RunnerRequest): Promise<RunnerResponse> {
+    const model = request.model || this.defaultModel;
     const args = ['-p', '--no-session-persistence', '--output-format', 'text'];
-    if (request.model) {
-      args.push('--model', request.model);
+    if (model) {
+      args.push('--model', model);
     }
-    if (request.extraArgs && request.extraArgs.length > 0) {
-      args.push(...request.extraArgs);
+    const extraArgs = [...this.providerExtraArgs, ...(request.extraArgs || [])];
+    if (extraArgs.length > 0) {
+      args.push(...extraArgs);
     }
 
     const prompt = buildCombinedPrompt(request);
@@ -93,7 +99,7 @@ class ClaudeCliRunner implements AgentRunner {
       text: res.stdout.trim(),
       durationMs: res.durationMs,
       provider: this.provider,
-      model: request.model,
+      model,
     };
   }
 }
@@ -101,12 +107,17 @@ class ClaudeCliRunner implements AgentRunner {
 class CodexCliRunner implements AgentRunner {
   readonly provider: ProviderName = 'codex';
   private readonly command: string;
+  private readonly defaultModel?: string;
+  private readonly providerExtraArgs: string[];
 
   constructor(providerCfg?: ProviderConfig) {
     this.command = providerCfg?.command || 'codex';
+    this.defaultModel = providerCfg?.defaultModel || undefined;
+    this.providerExtraArgs = providerCfg?.extraArgs ? [...providerCfg.extraArgs] : [];
   }
 
   async run(request: RunnerRequest): Promise<RunnerResponse> {
+    const model = request.model || this.defaultModel;
     const tmpOutFile = makeTempFile('codex-out', '.txt');
     let tmpSchemaFile: string | undefined;
 
@@ -123,8 +134,8 @@ class CodexCliRunner implements AgentRunner {
         tmpOutFile,
       ];
 
-      if (request.model) {
-        args.push('-m', request.model);
+      if (model) {
+        args.push('-m', model);
       }
       if (request.jsonSchema) {
         tmpSchemaFile = makeTempFile(
@@ -134,8 +145,9 @@ class CodexCliRunner implements AgentRunner {
         );
         args.push('--output-schema', tmpSchemaFile);
       }
-      if (request.extraArgs && request.extraArgs.length > 0) {
-        args.push(...request.extraArgs);
+      const extraArgs = [...this.providerExtraArgs, ...(request.extraArgs || [])];
+      if (extraArgs.length > 0) {
+        args.push(...extraArgs);
       }
       args.push('-');
 
@@ -158,7 +170,7 @@ class CodexCliRunner implements AgentRunner {
         text,
         durationMs: res.durationMs,
         provider: this.provider,
-        model: request.model,
+        model,
       };
     } finally {
       safeUnlink(tmpOutFile);
@@ -170,18 +182,24 @@ class CodexCliRunner implements AgentRunner {
 class AgyCliRunner implements AgentRunner {
   readonly provider: ProviderName = 'agy';
   private readonly command: string;
+  private readonly defaultModel?: string;
+  private readonly providerExtraArgs: string[];
 
   constructor(providerCfg?: ProviderConfig) {
     this.command = providerCfg?.command || 'agy';
+    this.defaultModel = providerCfg?.defaultModel || undefined;
+    this.providerExtraArgs = providerCfg?.extraArgs ? [...providerCfg.extraArgs] : [];
   }
 
   async run(request: RunnerRequest): Promise<RunnerResponse> {
+    const model = request.model || this.defaultModel;
     const args = ['-p', 'Follow the instructions provided via stdin.', '--output-format', 'text'];
-    if (request.model) {
-      args.push('--model', request.model);
+    if (model) {
+      args.push('--model', model);
     }
-    if (request.extraArgs && request.extraArgs.length > 0) {
-      args.push(...request.extraArgs);
+    const extraArgs = [...this.providerExtraArgs, ...(request.extraArgs || [])];
+    if (extraArgs.length > 0) {
+      args.push(...extraArgs);
     }
 
     const prompt = buildCombinedPrompt(request);
@@ -198,7 +216,7 @@ class AgyCliRunner implements AgentRunner {
       text: res.stdout.trim(),
       durationMs: res.durationMs,
       provider: this.provider,
-      model: request.model,
+      model,
     };
   }
 }
@@ -206,22 +224,28 @@ class AgyCliRunner implements AgentRunner {
 class OpenCodeCliRunner implements AgentRunner {
   readonly provider: ProviderName = 'opencode';
   private readonly command: string;
+  private readonly defaultModel?: string;
+  private readonly providerExtraArgs: string[];
 
   constructor(providerCfg?: ProviderConfig) {
     this.command = providerCfg?.command || 'opencode';
+    this.defaultModel = providerCfg?.defaultModel || undefined;
+    this.providerExtraArgs = providerCfg?.extraArgs ? [...providerCfg.extraArgs] : [];
   }
 
   async run(request: RunnerRequest): Promise<RunnerResponse> {
+    const model = request.model || this.defaultModel;
     const prompt = buildCombinedPrompt(request);
     const tmpPromptFile = makeTempFile('opencode-prompt', '.md', prompt);
 
     try {
       const args = ['run', '--archived', '--format', 'default', '--file', tmpPromptFile];
-      if (request.model) {
-        args.push('--model', request.model);
+      if (model) {
+        args.push('--model', model);
       }
-      if (request.extraArgs && request.extraArgs.length > 0) {
-        args.push(...request.extraArgs);
+      const extraArgs = [...this.providerExtraArgs, ...(request.extraArgs || [])];
+      if (extraArgs.length > 0) {
+        args.push(...extraArgs);
       }
       args.push('Read and follow all instructions in the attached file.');
 
@@ -237,7 +261,7 @@ class OpenCodeCliRunner implements AgentRunner {
         text: res.stdout.trim(),
         durationMs: res.durationMs,
         provider: this.provider,
-        model: request.model,
+        model,
       };
     } finally {
       safeUnlink(tmpPromptFile);
@@ -405,6 +429,7 @@ class CustomCliRunner implements AgentRunner {
       );
     }
 
+    const model = request.model || this.cfg.defaultModel || undefined;
     const prompt = buildCombinedPrompt(request);
     const tmpPromptFile = makeTempFile('custom-prompt', '.md', prompt);
     const tmpOutFile = makeTempFile('custom-out', '.txt');
@@ -418,8 +443,9 @@ class CustomCliRunner implements AgentRunner {
           .replace(/\{systemPromptFile\}/g, request.systemPromptFile || '');
 
       const args = (this.cfg.args || []).map(replaceVars);
-      if (request.extraArgs && request.extraArgs.length > 0) {
-        args.push(...request.extraArgs);
+      const extraArgs = [...(this.cfg.extraArgs || []), ...(request.extraArgs || [])];
+      if (extraArgs.length > 0) {
+        args.push(...extraArgs);
       }
 
       const useStdin = this.cfg.stdin !== false;
@@ -439,7 +465,7 @@ class CustomCliRunner implements AgentRunner {
         text: fileOut || res.stdout.trim(),
         durationMs: res.durationMs,
         provider: this.provider,
-        model: request.model,
+        model,
       };
     } finally {
       safeUnlink(tmpPromptFile);

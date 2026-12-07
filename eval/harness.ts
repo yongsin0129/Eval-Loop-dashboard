@@ -3,7 +3,7 @@ import path from 'node:path';
 import { archiveSuiteData } from './archive-suite.ts';
 import { evaluateCase } from './judge.ts';
 import { createRunner } from './runners/adapters.ts';
-import { loadResolvedSuite } from './suite.ts';
+import { loadResolvedSuite, mergeRoleConfig } from './suite.ts';
 import type {
   CaseResult,
   CaseSplit,
@@ -374,19 +374,27 @@ async function main(): Promise<void> {
   const suite = loadResolvedSuite(rootDir, globalConfig, cli.suite);
   const failFast = cli.failFast ?? suite.failFast;
 
-  const targetConfig = {
-    ...suite.target,
-    provider: cli.agent ?? suite.target.provider,
-    cwd: cli.cwd ? path.resolve(rootDir, cli.cwd) : suite.target.cwd,
-    model: cli.model ?? suite.target.model,
-    promptMode: cli.promptMode ?? suite.target.promptMode ?? 'inject',
-  };
+  const targetConfig = mergeRoleConfig(suite.target, {
+    provider: cli.agent,
+    cwd: cli.cwd ? path.resolve(rootDir, cli.cwd) : undefined,
+    model: cli.model,
+    promptMode: cli.promptMode,
+  });
+  const targetPromptMode: PromptMode = targetConfig.promptMode ?? 'inject';
 
-  const judgeConfig = {
-    ...suite.judge,
-    provider: cli.judge ?? suite.judge.provider,
-    model: cli.judgeModel ?? suite.judge.model,
-  };
+  const judgeConfig = mergeRoleConfig(suite.judge, {
+    provider: cli.judge,
+    model: cli.judgeModel,
+  });
+
+  const targetEffectiveModel =
+    targetConfig.model ||
+    globalConfig.providers[targetConfig.provider]?.defaultModel ||
+    undefined;
+  const judgeEffectiveModel =
+    judgeConfig.model ||
+    globalConfig.providers[judgeConfig.provider]?.defaultModel ||
+    undefined;
 
   if (
     targetConfig.provider === judgeConfig.provider &&
@@ -487,11 +495,11 @@ async function main(): Promise<void> {
     failFast,
     config: {
       targetProvider: targetConfig.provider,
-      targetModel: targetConfig.model || undefined,
+      targetModel: targetEffectiveModel,
       targetCwd: targetConfig.cwd,
-      promptMode: targetConfig.promptMode,
+      promptMode: targetPromptMode,
       judgeProvider: judgeConfig.provider,
-      judgeModel: judgeConfig.model || undefined,
+      judgeModel: judgeEffectiveModel,
       promptFile: promptFileDisplay,
     },
     promptHash,
@@ -531,7 +539,7 @@ async function main(): Promise<void> {
     try {
       const targetRes = await targetRunner.run({
         systemPrompt:
-          targetConfig.promptMode === 'inject' ? promptText : undefined,
+          targetPromptMode === 'inject' ? promptText : undefined,
         userPrompt: buildTargetUserPrompt(tc),
         cwd: targetConfig.cwd,
         model: targetConfig.model || undefined,

@@ -1,7 +1,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { EvalConfig, ResolvedSuite, SuiteConfig } from './types.ts';
+import type { EvalConfig, ResolvedSuite, RoleConfig, SuiteConfig } from './types.ts';
 import { readJsonSafe } from './utils/fs.ts';
+
+export function mergeRoleConfig(
+  base: RoleConfig,
+  override?: Partial<RoleConfig>
+): RoleConfig {
+  const baseCopy: RoleConfig = {
+    ...base,
+    extraArgs: base.extraArgs ? [...base.extraArgs] : undefined,
+  };
+  if (!override) {
+    return baseCopy;
+  }
+
+  const cleanedOverride: Partial<RoleConfig> = {};
+  for (const [key, value] of Object.entries(override) as Array<
+    [keyof RoleConfig, RoleConfig[keyof RoleConfig]]
+  >) {
+    if (value !== undefined) {
+      (cleanedOverride as Record<string, unknown>)[key] = value;
+    }
+  }
+
+  const providerChanged =
+    cleanedOverride.provider !== undefined &&
+    cleanedOverride.provider !== base.provider;
+
+  const merged: RoleConfig = {
+    ...baseCopy,
+    ...cleanedOverride,
+  };
+
+  if (cleanedOverride.extraArgs !== undefined) {
+    merged.extraArgs = [...cleanedOverride.extraArgs];
+  } else if (providerChanged) {
+    merged.extraArgs = [];
+  }
+
+  if (providerChanged && cleanedOverride.model === undefined) {
+    merged.model = '';
+  }
+
+  return merged;
+}
 
 function resolveFromSuite(suiteDir: string, targetPath: string): string {
   if (path.isAbsolute(targetPath)) {
@@ -75,8 +118,11 @@ export function loadResolvedSuite(
     }
   }
 
-  const targetCwdRaw = suiteCfg.target?.cwd ?? globalConfig.target.cwd ?? '.';
-  const judgeCwdRaw = suiteCfg.judge?.cwd ?? globalConfig.judge.cwd ?? '.';
+  const mergedTarget = mergeRoleConfig(globalConfig.target, suiteCfg.target);
+  const mergedJudge = mergeRoleConfig(globalConfig.judge, suiteCfg.judge);
+
+  const targetCwdRaw = mergedTarget.cwd || '.';
+  const judgeCwdRaw = mergedJudge.cwd || '.';
 
   const relPrompt = path.relative(rootDir, promptFile);
   const promptFileDisplay =
@@ -100,14 +146,12 @@ export function loadResolvedSuite(
     maxIterations: suiteCfg.maxIterations ?? globalConfig.maxIterations ?? 5,
     failFast: Boolean(suiteCfg.failFast),
     target: {
-      ...globalConfig.target,
-      ...suiteCfg.target,
+      ...mergedTarget,
       cwd: resolveFromSuite(suiteDir, targetCwdRaw),
-      promptMode: suiteCfg.target?.promptMode ?? globalConfig.target.promptMode ?? 'inject',
+      promptMode: mergedTarget.promptMode ?? 'inject',
     },
     judge: {
-      ...globalConfig.judge,
-      ...suiteCfg.judge,
+      ...mergedJudge,
       cwd: resolveFromSuite(rootDir, judgeCwdRaw),
     },
     checks: suiteCfg.checks || {},

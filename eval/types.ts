@@ -141,6 +141,7 @@ export interface RoleConfig {
 export interface ProviderConfig {
   command?: string;
   args?: string[];
+  extraArgs?: string[];
   stdin?: boolean;
   apiBaseUrl?: string;
   apiKeyEnv?: string;
