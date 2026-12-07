@@ -253,6 +253,38 @@ interface SseClient {
 const sseClients = new Set<SseClient>();
 const watchedDirs = new Map<string, fs.FSWatcher>();
 const suiteBroadcastTimers = new Map<string, NodeJS.Timeout>();
+const suiteSignatures = new Map<string, string>();
+
+function statSignature(filePath: string): string {
+  try {
+    const st = fs.statSync(filePath);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
+
+function computeSuiteWatchSignature(suiteId: string): string {
+  try {
+    const globalCfg = loadGlobalConfig();
+    const { suite } = resolveRequestedSuite(globalCfg, suiteId);
+    const latestSig = statSignature(suite.latestFile);
+    const promptSig = statSignature(suite.promptFile);
+    let historySig = 'missing';
+    if (fs.existsSync(suite.historyDir)) {
+      const files = fs
+        .readdirSync(suite.historyDir)
+        .filter((f) => /^run-\d+\.json$/.test(f))
+        .sort();
+      historySig = files.length > 0
+        ? `${files.join(',')}|${statSignature(suite.historyDir)}`
+        : 'empty';
+    }
+    return `${latestSig}||${promptSig}||${historySig}`;
+  } catch {
+    return '';
+  }
+}
 
 function scheduleBroadcastForSuite(suiteId: string): void {
   const existing = suiteBroadcastTimers.get(suiteId);
@@ -281,9 +313,20 @@ function ensureWatchDir(dirPath: string, onEvent: () => void): void {
   if (!fs.existsSync(norm)) return;
   try {
     const watcher = fs.watch(norm, () => onEvent());
+    const cleanup = (): void => {
+      if (watchedDirs.get(norm) === watcher) {
+        watchedDirs.delete(norm);
+      }
+    };
     watcher.on('error', () => {
-      // ignore transient watch errors
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+      cleanup();
     });
+    watcher.on('close', cleanup);
     watchedDirs.set(norm, watcher);
   } catch {
     // ignore unwatchable directories
@@ -323,6 +366,24 @@ const keepAliveInterval = setInterval(() => {
     }
   }
 }, 15000);
+
+const pollInterval = setInterval(() => {
+  if (sseClients.size === 0) return;
+  const activeSuiteIds = new Set<string>();
+  for (const client of sseClients) {
+    activeSuiteIds.add(client.suiteId);
+  }
+  for (const suiteId of activeSuiteIds) {
+    registerSuiteWatches(suiteId);
+    const sig = computeSuiteWatchSignature(suiteId);
+    if (!sig) continue;
+    const prev = suiteSignatures.get(suiteId);
+    suiteSignatures.set(suiteId, sig);
+    if (prev !== undefined && prev !== sig) {
+      scheduleBroadcastForSuite(suiteId);
+    }
+  }
+}, 1500);
 
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url || '/', `http://${host}:${port}`);
@@ -384,6 +445,10 @@ const server = http.createServer((req, res) => {
     res.write(': connected\n\n');
     try {
       res.write(`data: ${JSON.stringify(buildState(resolvedId))}\n\n`);
+      const sig = computeSuiteWatchSignature(resolvedId);
+      if (sig) {
+        suiteSignatures.set(resolvedId, sig);
+      }
     } catch {
       // ignore initial payload error
     }
@@ -471,6 +536,7 @@ server.listen(port, host, () => {
 
 function shutdown(): void {
   clearInterval(keepAliveInterval);
+  clearInterval(pollInterval);
   for (const w of watchedDirs.values()) {
     try {
       w.close();

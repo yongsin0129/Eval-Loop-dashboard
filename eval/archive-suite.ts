@@ -33,13 +33,33 @@ function sanitizeLabel(label: string): string {
   return label.trim().replace(/[^a-zA-Z0-9._-]/g, '-');
 }
 
-function moveDirSafe(srcDir: string, destDir: string): void {
-  if (!fs.existsSync(srcDir)) return;
+function moveEntrySafe(srcPath: string, destPath: string, isDir: boolean): void {
   try {
-    fs.renameSync(srcDir, destDir);
+    fs.renameSync(srcPath, destPath);
   } catch {
-    fs.cpSync(srcDir, destDir, { recursive: true });
-    fs.rmSync(srcDir, { recursive: true, force: true });
+    fs.cpSync(srcPath, destPath, { recursive: isDir });
+    fs.rmSync(srcPath, { recursive: isDir, force: true });
+  }
+}
+
+function moveDirContentsSafe(
+  srcDir: string,
+  destDir: string,
+  preserveSubdirs: ReadonlySet<string> = new Set()
+): void {
+  if (!fs.existsSync(srcDir)) return;
+  ensureDir(destDir);
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory() && preserveSubdirs.has(entry.name)) {
+      if (hasAnyFiles(srcPath)) {
+        moveDirContentsSafe(srcPath, destPath);
+      }
+    } else {
+      moveEntrySafe(srcPath, destPath, entry.isDirectory());
+    }
   }
 }
 
@@ -71,10 +91,10 @@ export function archiveSuiteData(
   ensureDir(archiveDir);
 
   if (hasOut) {
-    moveDirSafe(outputsDir, path.join(archiveDir, 'outputs'));
+    moveDirContentsSafe(outputsDir, path.join(archiveDir, 'outputs'));
   }
   if (hasRes) {
-    moveDirSafe(resultsDir, path.join(archiveDir, 'results'));
+    moveDirContentsSafe(resultsDir, path.join(archiveDir, 'results'), new Set(['history']));
   }
 
   ensureDir(outputsDir);

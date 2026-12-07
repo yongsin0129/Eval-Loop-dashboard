@@ -924,13 +924,21 @@
       };
       es.onmessage = (event) => {
         try {
+          const prevStartedAt = state.dashboard?.latest?.startedAt;
           state.dashboard = JSON.parse(event.data);
           state.suiteId = state.dashboard.suiteId;
           const latest = state.dashboard?.latest;
+          if (
+            prevStartedAt &&
+            latest?.startedAt &&
+            latest.startedAt !== prevStartedAt
+          ) {
+            state.outputCache.clear();
+          }
           if (latest && latest.status === 'running') {
             for (const c of latest.cases) {
               if (c.status === 'judging' || c.status === 'running_agent') {
-                state.outputCache.delete(c.id);
+                state.outputCache.delete(`${latest.runId}:${c.id}`);
               }
             }
           }
