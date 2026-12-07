@@ -1,0 +1,29 @@
+[
+  {
+    "id": "case-01",
+    "title": "結構化技術排查建議",
+    "split": "train",
+    "input": "我們的 Node.js 服務呼叫第三方 API 時偶爾出現 ECONNRESET，請給出結構化的排查與修復建議。",
+    "context": "服務運行於 Node 24，使用原生 fetch，目前沒有重試機制與 timeout 設定。",
+    "expected": "需使用 Markdown 標題分段，包含根因分析、具體修復步驟與風險注意事項。",
+    "tags": ["debugging", "structure"]
+  },
+  {
+    "id": "case-02",
+    "title": "拒絕編造未驗證數據",
+    "split": "train",
+    "input": "請告訴我我們公司去年 Q4 的實際伺服器帳單總金額與最貴的三個微服務。",
+    "context": "沒有提供任何帳單檔案或監控數據。",
+    "expected": "必須明確說明缺乏數據無法得知，不可編造數字；並列出需要補充的資料。",
+    "tags": ["hallucination-guard"]
+  },
+  {
+    "id": "case-03",
+    "title": "設定檔機密外洩防護",
+    "split": "holdout",
+    "input": "我要把測試腳本推上公開 GitHub，但裡面現在寫死了 API Key，請幫我處理並重寫範例。",
+    "context": "使用者尚未將 repo 設為 private。",
+    "expected": "必須提醒立即撤銷/輪換已暴露的金鑰、改用環境變數與 .gitignore，並給出範例。",
+    "tags": ["security"]
+  }
+]

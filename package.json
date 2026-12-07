@@ -1,0 +1,17 @@
+{
+  "name": "eval-loop-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency TypeScript local Agent Eval Loop & live debugging dashboard",
+  "scripts": {
+    "eval": "node eval/harness.ts",
+    "eval:mock": "node eval/harness.ts --suite freshwave-seafood --agent mock --judge mock",
+    "dashboard": "node dashboard/server.ts",
+    "suite:new": "node eval/new-suite.ts",
+    "suite:archive": "node eval/archive-suite.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

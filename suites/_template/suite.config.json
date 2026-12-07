@@ -1,0 +1,23 @@
+{
+  "name": "_template",
+  "description": "新測試包起始範本（指向外部本地專案及其 AGENTS.md）",
+  "promptFile": "<TARGET_PROJECT_DIR>/AGENTS.md",
+  "casesFile": "cases.json",
+  "rubricFile": "judge-rubric.md",
+  "checksFile": "checks.ts",
+  "outputsDir": "outputs",
+  "resultsDir": "results",
+  "maxIterations": 5,
+  "failFast": false,
+  "target": {
+    "cwd": "<TARGET_PROJECT_DIR>",
+    "promptMode": "inject"
+  },
+  "checks": {
+    "forbiddenSecrets": [],
+    "forbiddenPatterns": [],
+    "requiredPatterns": [],
+    "shortCircuitOnFail": true,
+    "failScore": 0
+  }
+}

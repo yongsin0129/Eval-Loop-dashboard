@@ -1,0 +1,6 @@
+node_modules/
+suites/*/outputs/
+suites/*/results/
+suites/*/archive/
+.env
+*.tmp

@@ -1,0 +1,54 @@
+{
+  "suitesDir": "suites",
+  "defaultSuite": "freshwave-seafood",
+  "maxIterations": 5,
+  "target": {
+    "provider": "codex",
+    "cwd": ".",
+    "model": "",
+    "timeoutMs": 180000,
+    "promptMode": "inject",
+    "extraArgs": []
+  },
+  "judge": {
+    "provider": "claude",
+    "cwd": ".",
+    "model": "",
+    "timeoutMs": 120000,
+    "temperature": 0,
+    "extraArgs": []
+  },
+  "providers": {
+    "claude": {
+      "command": "claude"
+    },
+    "codex": {
+      "command": "codex"
+    },
+    "agy": {
+      "command": "agy"
+    },
+    "opencode": {
+      "command": "opencode"
+    },
+    "openai-api": {
+      "apiBaseUrl": "https://api.openai.com/v1",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "defaultModel": "gpt-4o-mini"
+    },
+    "anthropic-api": {
+      "apiBaseUrl": "https://api.anthropic.com/v1",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "defaultModel": "claude-sonnet-4-20250514"
+    },
+    "custom": {
+      "command": "",
+      "args": [],
+      "stdin": true
+    }
+  },
+  "dashboard": {
+    "host": "127.0.0.1",
+    "port": 8000
+  }
+}

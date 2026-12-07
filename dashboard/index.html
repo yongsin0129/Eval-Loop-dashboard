@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eval-Loop Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-2: #171d2b;
+      --border: #252e42;
+      --text: #e6edf7;
+      --muted: #8b98b1;
+      --accent: #4c8dff;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple: #a855f7;
+      --purple-bg: rgba(168, 85, 247, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.2px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    .pill.pass { color: var(--green); background: var(--green-bg); border-color: rgba(34,197,94,0.35); }
+    .pill.fail { color: var(--red); background: var(--red-bg); border-color: rgba(239,68,68,0.35); }
+    .pill.running { color: var(--amber); background: var(--amber-bg); border-color: rgba(245,158,11,0.35); }
+    .pill.holdout { color: var(--purple); background: var(--purple-bg); border-color: rgba(168,85,247,0.35); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .dot.pulse {
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: #0e121b;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 2px;
+      font-family: var(--mono);
+    }
+
+    .stat-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .progress-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      padding: 16px 20px 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .pane {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .pane-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+
+    .pane-title {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .cases-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .case-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0f141e;
+      overflow: hidden;
+    }
+
+    .case-card.regressed { border-color: rgba(239, 68, 68, 0.55); }
+    .case-card.fixed { border-color: rgba(34, 197, 94, 0.55); }
+    .case-card.active-running {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3);
+    }
+
+    .live-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--amber-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .case-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .case-head:hover { background: rgba(255,255,255,0.02); }
+
+    .case-title-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .case-id {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .case-title {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .case-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .case-body {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      background: #0c1018;
+    }
+
+    .case-body.open { display: flex; }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .criteria-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .md-view {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 13px;
+      overflow-x: auto;
+    }
+
+    .md-view h1, .md-view h2, .md-view h3 {
+      margin: 10px 0 6px;
+      font-size: 14px;
+      color: #fff;
+    }
+    .md-view pre {
+      background: #080b10;
+      padding: 10px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .md-view code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(255,255,255,0.06);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .right-body {
+      padding: 12px;
+      max-height: 78vh;
+      overflow-y: auto;
+    }
+
+    .diff-line {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 2px 8px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: flex;
+      gap: 8px;
+    }
+
+    .diff-line.add { background: rgba(34, 197, 94, 0.14); color: #86efac; }
+    .diff-line.remove { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+    .diff-line.context { color: var(--muted); }
+
+    .ln {
+      width: 34px;
+      flex-shrink: 0;
+      text-align: right;
+      opacity: 0.55;
+      user-select: none;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .history-table th, .history-table td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .history-table th { color: var(--muted); font-weight: 600; }
+
+    .empty {
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>Eval-Loop Dashboard</span>
+      <select id="suite-selector" title="切換測試包 (Suite)">
+        <option value="">載入中...</option>
+      </select>
+      <span id="run-badge" class="pill">IDLE</span>
+      <span id="sse-badge" class="pill">SSE 連線中</span>
+    </div>
+    <div class="topbar-right">
+      <span id="runner-badge" class="pill">-</span>
+      <span id="cwd-badge" class="pill" style="font-family: var(--mono); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">-</span>
+      <select id="run-selector" title="切換歷史輪次">
+        <option value="latest">最新執行 (latest)</option>
+      </select>
+    </div>
+  </header>
+
+  <section class="summary-strip">
+    <div class="stat-card">
+      <div class="stat-label">Train 通過率</div>
+      <div id="stat-train" class="stat-value">-</div>
+      <div id="stat-train-sub" class="stat-sub">主 Agent 可見</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Holdout 通過率</div>
+      <div id="stat-holdout" class="stat-value">-</div>
+      <div id="stat-holdout-sub" class="stat-sub">僅看板可見（防 Overfit）</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Regression / Fixed</div>
+      <div id="stat-reg" class="stat-value">-</div>
+      <div id="stat-reg-sub" class="stat-sub">與上一輪比較</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">本輪進度</div>
+      <div id="stat-progress" class="stat-value">-</div>
+      <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width: 0%"></div></div>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="pane">
+      <div class="pane-header">
+        <div class="pane-title">測試題目與 Judge 評測結果（同步循序）</div>
+        <div class="tabs" id="case-filters">
+          <button class="tab-btn active" data-filter="all">All</button>
+          <button class="tab-btn" data-filter="train">Train</button>
+          <button class="tab-btn" data-filter="holdout">Holdout</button>
+          <button class="tab-btn" data-filter="failed">Failed</button>
+          <button class="tab-btn" data-filter="regressed">Regressed</button>
+        </div>
+      </div>
+      <div id="cases-container" class="cases-list">
+        <div class="empty">尚無評測資料。請在終端機執行 <code>npm run eval</code>。</div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">
+        <div class="pane-title">
+          Prompt 即時監控 <span id="prompt-hash" class="case-id"></span>
+        </div>
+        <div class="tabs" id="right-tabs">
+          <button class="tab-btn active" data-tab="diff">Prompt Diff</button>
+          <button class="tab-btn" data-tab="prompt">Prompt 原文</button>
+          <button class="tab-btn" data-tab="history">History</button>
+        </div>
+      </div>
+      <div id="right-body" class="right-body"></div>
+    </section>
+  </main>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const state = {
+      suiteId: urlParams.get('suite') || '',
+      dashboard: null,
+      selectedRunId: 'latest',
+      selectedRunData: null,
+      caseFilter: 'all',
+      rightTab: 'diff',
+      expandedCases: new Set(),
+      autoExpandedCaseKey: null,
+      manuallyClosedKeys: new Set(),
+      outputCache: new Map(),
+      rawMdCases: new Set(),
+      eventSource: null,
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function suiteQuery() {
+      const id = state.suiteId || state.dashboard?.suiteId || '';
+      return id ? `?suite=${encodeURIComponent(id)}` : '';
+    }
+
+    function renderSimpleMarkdown(md) {
+      const escaped = escapeHtml(md);
+      const blocks = escaped.split(/```([\s\S]*?)```/g);
+      let html = '';
+      for (let i = 0; i < blocks.length; i++) {
+        if (i % 2 === 1) {
+          const lines = blocks[i].split('\n');
+          const codeBody = lines.length > 1 ? lines.slice(1).join('\n') : blocks[i];
+          html += `<pre><code>${codeBody}</code></pre>`;
+        } else {
+          const formatted = blocks[i]
+            .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+            .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+            .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\n/g, '<br/>');
+          html += formatted;
+        }
+      }
+      return html;
+    }
+
+    async function fetchOutput(caseId) {
+      const runId = activeRun()?.runId || '';
+      const cacheKey = `${runId}:${caseId}`;
+      if (state.outputCache.has(cacheKey)) return;
+      try {
+        const q = suiteQuery();
+        const sep = q ? '&' : '?';
+        const runParam = runId ? `${sep}runId=${encodeURIComponent(runId)}` : '';
+        const res = await fetch(`/api/output/${encodeURIComponent(caseId)}${q}${runParam}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        state.outputCache.set(cacheKey, data.content || '');
+        renderCases();
+      } catch {
+        // ignore fetch errors
+      }
+    }
+
+    function activeRun() {
+      if (state.selectedRunId === 'latest') {
+        return state.dashboard?.latest || null;
+      }
+      return state.selectedRunData;
+    }
+
+    function renderTopAndSummary() {
+      const d = state.dashboard;
+      if (!d) return;
+      const run = activeRun();
+
+      const suiteSel = document.getElementById('suite-selector');
+      const suiteOpts = (d.suites || []).map(
+        (s) =>
+          `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${
+            s.trainPassRate !== undefined ? ` (Train ${s.trainPassRate}%)` : ''
+          }</option>`
+      );
+      if (suiteOpts.length > 0) {
+        suiteSel.innerHTML = suiteOpts.join('');
+        suiteSel.value = d.suiteId;
+      }
+
+      const runBadge = document.getElementById('run-badge');
+      if (!run) {
+        runBadge.className = 'pill';
+        runBadge.textContent = 'IDLE';
+      } else if (run.status === 'running') {
+        runBadge.className = 'pill running';
+        runBadge.innerHTML = `<span class="dot pulse"></span>${escapeHtml(run.runId)} RUNNING`;
+      } else if (run.status === 'completed') {
+        runBadge.className = run.stoppedEarly ? 'pill running' : 'pill pass';
+        runBadge.textContent = run.stoppedEarly
+          ? `${run.runId} FAIL-FAST`
+          : `${run.runId} COMPLETED`;
+      } else {
+        runBadge.className = 'pill fail';
+        runBadge.textContent = `${run.runId} ${run.status.toUpperCase()}`;
+      }
+
+      const targetP = run?.config?.targetProvider || d.config.targetProvider;
+      const targetM = run?.config?.targetModel || d.config.targetModel || '';
+      const judgeP = run?.config?.judgeProvider || d.config.judgeProvider;
+      const judgeM = run?.config?.judgeModel || d.config.judgeModel || '';
+      const cwd = run?.config?.targetCwd || d.config.targetCwd;
+      const targetLabel = targetM ? `${targetP} (${targetM})` : `${targetP} (default)`;
+      const judgeLabel = judgeM ? `${judgeP} (${judgeM})` : `${judgeP} (default)`;
+      document.getElementById('runner-badge').textContent = `target: ${targetLabel} | judge: ${judgeLabel}`;
+      const cwdEl = document.getElementById('cwd-badge');
+      cwdEl.textContent = `cwd: ${cwd}`;
+      cwdEl.title = cwd;
+
+      const selector = document.getElementById('run-selector');
+      const existingVal = state.selectedRunId;
+      const opts = ['<option value="latest">最新執行 (latest)</option>'];
+      for (const h of [...(d.historyIndex || [])].reverse()) {
+        opts.push(
+          `<option value="${escapeHtml(h.runId)}">${escapeHtml(h.runId)} (Train ${h.trainPassRate}% / Holdout ${h.holdoutPassRate}%)</option>`
+        );
+      }
+      selector.innerHTML = opts.join('');
+      selector.value = existingVal;
+
+      if (!run) {
+        document.getElementById('stat-train').textContent = '-';
+        document.getElementById('stat-holdout').textContent = '-';
+        document.getElementById('stat-reg').textContent = '-';
+        document.getElementById('stat-progress').textContent = '0 / 0';
+        document.getElementById('progress-fill').style.width = '0%';
+        return;
+      }
+
+      const tr = run.summary.train;
+      const ho = run.summary.holdout;
+      const all = run.summary.all;
+
+      document.getElementById('stat-train').textContent = `${tr.passed}/${tr.total} (${tr.passRate}%)`;
+      document.getElementById('stat-train-sub').textContent = `均分 ${tr.avgScore} | 主 Agent 可見`;
+
+      document.getElementById('stat-holdout').textContent = `${ho.passed}/${ho.total} (${ho.passRate}%)`;
+      document.getElementById('stat-holdout-sub').textContent = `均分 ${ho.avgScore} | 僅看板可見`;
+
+      document.getElementById('stat-reg').innerHTML =
+        `<span style="color:var(--red)">-${run.summary.regressedCount}</span> / <span style="color:var(--green)">+${run.summary.fixedCount}</span>`;
+
+      document.getElementById('stat-progress').textContent = `${all.completed} / ${all.total}`;
+      const pct = all.total > 0 ? Math.round((all.completed / all.total) * 100) : 0;
+      document.getElementById('progress-fill').style.width = `${pct}%`;
+    }
+
+    function caseStatusPill(c) {
+      if (c.status === 'running_agent') return '<span class="pill running"><span class="dot pulse"></span>AGENT</span>';
+      if (c.status === 'judging') return '<span class="pill running"><span class="dot pulse"></span>JUDGING</span>';
+      if (c.status === 'pending') return '<span class="pill">PENDING</span>';
+      if (c.status === 'skipped') return '<span class="pill" style="opacity:0.65;">SKIPPED</span>';
+      if (c.status === 'error') return '<span class="pill fail">ERROR</span>';
+      if (c.judge?.pass) return '<span class="pill pass">PASS</span>';
+      return '<span class="pill fail">FAIL</span>';
+    }
+
+    function regressionPill(reg) {
+      if (reg === 'regressed') return '<span class="pill fail">REGRESSED</span>';
+      if (reg === 'fixed') return '<span class="pill pass">FIXED</span>';
+      return '';
+    }
+
+    function renderCases() {
+      const container = document.getElementById('cases-container');
+      const run = activeRun();
+      const sId = state.suiteId || state.dashboard?.suiteId || 'default';
+      if (!run || !run.cases || run.cases.length === 0) {
+        container.innerHTML = `<div class="empty">測試包 <code>${escapeHtml(sId)}</code> 尚無評測資料。請執行 <code>npm run eval -- --suite ${escapeHtml(sId)}</code>。</div>`;
+        return;
+      }
+
+      const filtered = run.cases.filter((c) => {
+        if (state.caseFilter === 'train') return c.split === 'train';
+        if (state.caseFilter === 'holdout') return c.split === 'holdout';
+        if (state.caseFilter === 'failed') return c.status === 'error' || (c.judge && !c.judge.pass);
+        if (state.caseFilter === 'regressed') return c.regression === 'regressed';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="empty">此篩選條件下沒有題目。</div>';
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((c) => {
+          const isOpen = state.expandedCases.has(c.id);
+          const scoreText = c.judge ? `${c.judge.score} 分` : '-';
+          const durText = c.durationMs ? `${(c.durationMs / 1000).toFixed(1)}s` : '';
+          const splitBadge =
+            c.split === 'holdout'
+              ? '<span class="pill holdout">holdout</span>'
+              : '<span class="pill">train</span>';
+
+          const isRunning = c.status === 'running_agent' || c.status === 'judging';
+          const mdContent = state.outputCache.get(`${run.runId}:${c.id}`) ?? c.outputPreview ?? '';
+          const isRaw = state.rawMdCases.has(c.id);
+          const targetP = run?.config?.targetProvider || state.dashboard?.config?.targetProvider || '';
+          const targetM = run?.config?.targetModel || state.dashboard?.config?.targetModel || '';
+          const judgeP = run?.config?.judgeProvider || state.dashboard?.config?.judgeProvider || '';
+          const judgeM = run?.config?.judgeModel || state.dashboard?.config?.judgeModel || '';
+          const promptMode = run?.config?.promptMode || state.dashboard?.config?.promptMode || 'inject';
+
+          let liveBannerHtml = '';
+          if (c.status === 'running_agent') {
+            liveBannerHtml = `<div class="live-banner"><span class="dot pulse"></span>正在送出測試提示詞給待測 Agent：${escapeHtml(targetP)}${targetM ? ` (${escapeHtml(targetM)})` : ''} · mode=${escapeHtml(promptMode)}，等待回覆中…</div>`;
+          } else if (c.status === 'judging') {
+            liveBannerHtml = `<div class="live-banner"><span class="dot pulse"></span>待測 Agent 已完成，正在由 Judge：${escapeHtml(judgeP)}${judgeM ? ` (${escapeHtml(judgeM)})` : ''} 評分中…</div>`;
+          }
+
+          return `
+            <div class="case-card ${escapeHtml(c.regression || '')} ${isRunning ? 'active-running' : ''}">
+              <div class="case-head" data-case-toggle="${escapeHtml(c.id)}">
+                <div class="case-title-wrap">
+                  ${caseStatusPill(c)}
+                  <span class="case-id">${escapeHtml(c.id)}</span>
+                  <span class="case-title">${escapeHtml(c.title)}</span>
+                  ${splitBadge}
+                  ${regressionPill(c.regression)}
+                </div>
+                <div class="case-meta">
+                  <span>${escapeHtml(scoreText)}</span>
+                  <span style="color:var(--muted)">${escapeHtml(durText)}</span>
+                </div>
+              </div>
+              <div class="case-body ${isOpen ? 'open' : ''}">
+                ${liveBannerHtml}
+                <div>
+                  <div class="section-label">測試提示詞 (Input)</div>
+                  <div class="box">${escapeHtml(c.input)}${c.context ? `\n\n[上下文] ${escapeHtml(c.context)}` : ''}${c.expected ? `\n\n[驗收重點] ${escapeHtml(c.expected)}` : ''}</div>
+                </div>
+                ${
+                  c.error
+                    ? `<div><div class="section-label">執行錯誤</div><div class="box" style="color:var(--red)">${escapeHtml(c.error)}</div></div>`
+                    : ''
+                }
+                ${
+                  c.judge
+                    ? `
+                  <div>
+                    <div class="section-label">Judge 評語</div>
+                    ${
+                      c.judge.failed_criteria.length > 0
+                        ? `<div class="criteria-list">${c.judge.failed_criteria
+                            .map((fc) => `<span class="pill fail">${escapeHtml(fc)}</span>`)
+                            .join('')}</div>`
+                        : ''
+                    }
+                    <div class="box">${escapeHtml(c.judge.feedback)}</div>
+                  </div>
+                `
+                    : ''
+                }
+                ${
+                  c.outputFile
+                    ? `
+                  <div>
+                    <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;">
+                      <span>產出內容 (${escapeHtml(c.outputFile)})</span>
+                      <button class="tab-btn" data-toggle-raw="${escapeHtml(c.id)}">${isRaw ? '切換預覽' : '切換純文字'}</button>
+                    </div>
+                    ${
+                      isRaw
+                        ? `<div class="box" style="font-family:var(--mono);font-size:12px;">${escapeHtml(mdContent)}</div>`
+                        : `<div class="md-view">${renderSimpleMarkdown(mdContent)}</div>`
+                    }
+                  </div>
+                `
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderRightPane() {
+      const d = state.dashboard;
+      const body = document.getElementById('right-body');
+      if (!d) {
+        body.innerHTML = '<div class="empty">等待連線...</div>';
+        return;
+      }
+
+      const hashEl = document.getElementById('prompt-hash');
+      hashEl.textContent = `${d.livePromptPath} (#${d.livePromptHash})${
+        d.livePromptModifiedSinceLastRun ? ' · 已修改（未重測）' : ''
+      }`;
+
+      if (state.rightTab === 'prompt') {
+        const lines = (d.livePrompt || '').replace(/\r\n/g, '\n').split('\n');
+        body.innerHTML = lines
+          .map(
+            (line, idx) =>
+              `<div class="diff-line context"><span class="ln">${idx + 1}</span><span>${escapeHtml(line)}</span></div>`
+          )
+          .join('');
+        return;
+      }
+
+      if (state.rightTab === 'diff') {
+        const diff =
+          state.selectedRunId === 'latest'
+            ? d.livePromptDiff
+            : activeRun()?.promptDiff || null;
+
+        if (!diff || !diff.changed) {
+          body.innerHTML =
+            `<div class="empty">與上一輪相比無 Prompt 差異（修改 <code>${escapeHtml(d.livePromptPath)}</code> 後會即時顯示 diff）。</div>`;
+          return;
+        }
+
+        const header = `<div style="margin-bottom:8px;font-family:var(--mono);font-size:12px;">
+          <span style="color:var(--green)">+${diff.added}</span> /
+          <span style="color:var(--red)">-${diff.removed}</span>
+          ${d.livePromptModifiedSinceLastRun && state.selectedRunId === 'latest' ? '（目前磁碟檔案相對於最後一輪）' : '（相對於前一輪）'}
+        </div>`;
+
+        const rows = diff.lines
+          .map((l) => {
+            const sign = l.type === 'add' ? '+' : l.type === 'remove' ? '-' : ' ';
+            const ln = l.newLine ?? l.oldLine ?? '';
+            return `<div class="diff-line ${l.type}"><span class="ln">${ln}</span><span>${sign} ${escapeHtml(l.text)}</span></div>`;
+          })
+          .join('');
+
+        body.innerHTML = header + rows;
+        return;
+      }
+
+      const hist = [...(d.historyIndex || [])].reverse();
+      if (hist.length === 0) {
+        body.innerHTML = '<div class="empty">尚無歷史紀錄。</div>';
+        return;
+      }
+
+      body.innerHTML = `
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th>Target</th>
+              <th>Train</th>
+              <th>Holdout</th>
+              <th>Reg/Fix</th>
+              <th>Hash</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hist
+              .map(
+                (h) => `
+              <tr>
+                <td>${escapeHtml(h.runId)}</td>
+                <td>${escapeHtml(h.targetProvider)}</td>
+                <td style="color:${h.trainPassRate >= 80 ? 'var(--green)' : 'var(--amber)'}">${h.trainPassRate}% (${h.trainPassed}/${h.trainTotal})</td>
+                <td style="color:${h.holdoutPassRate >= 80 ? 'var(--green)' : 'var(--purple)'}">${h.holdoutPassRate}% (${h.holdoutPassed}/${h.holdoutTotal})</td>
+                <td><span style="color:var(--red)">-${h.regressedCount}</span> / <span style="color:var(--green)">+${h.fixedCount}</span></td>
+                <td>${escapeHtml(h.promptHash)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function syncAutoExpand() {
+      const run = activeRun();
+      if (!run || !run.cases) return;
+
+      let activeCase = null;
+      if (run.status === 'running') {
+        activeCase = run.cases.find(
+          (c) => c.status === 'running_agent' || c.status === 'judging'
+        );
+      }
+      if (!activeCase && run.stoppedEarly && run.stoppedAtCaseId) {
+        activeCase = run.cases.find((c) => c.id === run.stoppedAtCaseId);
+      }
+      if (!activeCase) return;
+
+      const nextKey = `${run.runId}:${activeCase.id}`;
+      if (state.autoExpandedCaseKey && state.autoExpandedCaseKey !== nextKey) {
+        const prevCaseId = state.autoExpandedCaseKey.split(':').slice(1).join(':');
+        state.expandedCases.delete(prevCaseId);
+      }
+
+      state.autoExpandedCaseKey = nextKey;
+      if (!state.manuallyClosedKeys.has(nextKey)) {
+        state.expandedCases.add(activeCase.id);
+        if (activeCase.outputFile) {
+          fetchOutput(activeCase.id);
+        }
+      }
+    }
+
+    function renderAll() {
+      syncAutoExpand();
+      renderTopAndSummary();
+      renderCases();
+      renderRightPane();
+    }
+
+    function connectSse() {
+      if (state.eventSource) {
+        state.eventSource.close();
+        state.eventSource = null;
+      }
+      const badge = document.getElementById('sse-badge');
+      badge.className = 'pill';
+      badge.textContent = 'SSE 連線中...';
+
+      const es = new EventSource(`/api/events${suiteQuery()}`);
+      state.eventSource = es;
+
+      es.onopen = () => {
+        badge.className = 'pill pass';
+        badge.textContent = 'SSE 即時同步';
+      };
+      es.onmessage = (event) => {
+        try {
+          state.dashboard = JSON.parse(event.data);
+          state.suiteId = state.dashboard.suiteId;
+          const latest = state.dashboard?.latest;
+          if (latest && latest.status === 'running') {
+            for (const c of latest.cases) {
+              if (c.status === 'judging' || c.status === 'running_agent') {
+                state.outputCache.delete(c.id);
+              }
+            }
+          }
+          renderAll();
+        } catch {
+          // ignore malformed event
+        }
+      };
+      es.onerror = () => {
+        badge.className = 'pill fail';
+        badge.textContent = 'SSE 重連中...';
+      };
+    }
+
+    function loadSuite(suiteId) {
+      state.suiteId = suiteId;
+      state.selectedRunId = 'latest';
+      state.selectedRunData = null;
+      state.expandedCases.clear();
+      state.autoExpandedCaseKey = null;
+      state.manuallyClosedKeys.clear();
+      state.outputCache.clear();
+
+      const nextUrl = new URL(window.location.href);
+      if (suiteId) nextUrl.searchParams.set('suite', suiteId);
+      else nextUrl.searchParams.delete('suite');
+      window.history.replaceState({}, '', nextUrl.toString());
+
+      fetch(`/api/state${suiteQuery()}`)
+        .then((r) => r.json())
+        .then((d) => {
+          state.dashboard = d;
+          state.suiteId = d.suiteId;
+          renderAll();
+        })
+        .catch(() => {})
+        .finally(connectSse);
+    }
+
+    document.getElementById('suite-selector').addEventListener('change', (e) => {
+      loadSuite(e.target.value);
+    });
+
+    document.getElementById('case-filters').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-filter]');
+      if (!btn) return;
+      state.caseFilter = btn.dataset.filter;
+      for (const b of document.querySelectorAll('#case-filters .tab-btn')) {
+        b.classList.toggle('active', b === btn);
+      }
+      renderCases();
+    });
+
+    document.getElementById('right-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn) return;
+      state.rightTab = btn.dataset.tab;
+      for (const b of document.querySelectorAll('#right-tabs .tab-btn')) {
+        b.classList.toggle('active', b === btn);
+      }
+      renderRightPane();
+    });
+
+    document.getElementById('cases-container').addEventListener('click', (e) => {
+      const rawBtn = e.target.closest('button[data-toggle-raw]');
+      if (rawBtn) {
+        const cid = rawBtn.dataset.toggleRaw;
+        if (state.rawMdCases.has(cid)) state.rawMdCases.delete(cid);
+        else state.rawMdCases.add(cid);
+        renderCases();
+        return;
+      }
+
+      const head = e.target.closest('[data-case-toggle]');
+      if (!head) return;
+      const cid = head.dataset.caseToggle;
+      const runId = activeRun()?.runId || '';
+      const key = `${runId}:${cid}`;
+      if (state.expandedCases.has(cid)) {
+        state.expandedCases.delete(cid);
+        if (state.autoExpandedCaseKey === key) {
+          state.manuallyClosedKeys.add(key);
+        }
+      } else {
+        state.expandedCases.add(cid);
+        state.manuallyClosedKeys.delete(key);
+        fetchOutput(cid);
+      }
+      renderCases();
+    });
+
+    document.getElementById('run-selector').addEventListener('change', async (e) => {
+      const val = e.target.value;
+      state.selectedRunId = val;
+      state.outputCache.clear();
+      if (val === 'latest') {
+        state.selectedRunData = null;
+        renderAll();
+        return;
+      }
+      try {
+        const res = await fetch(`/api/runs/${encodeURIComponent(val)}${suiteQuery()}`);
+        if (res.ok) {
+          state.selectedRunData = await res.json();
+          renderAll();
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    loadSuite(state.suiteId);
+  </script>
+</body>
+</html>
