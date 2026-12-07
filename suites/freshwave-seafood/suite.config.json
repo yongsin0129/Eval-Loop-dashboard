@@ -10,12 +10,16 @@
   "failFast": true,
   "target": {
     "provider": "codex",
+    "model": "gpt-6.1-terra",
     "cwd": "../../example agent",
-    "promptMode": "inject"
+    "promptMode": "inject",
+    "extraArgs": ["-c", "model_reasoning_effort=medium"]
   },
   "judge": {
-    "provider": "claude",
-    "temperature": 0
+    "provider": "codex",
+    "model": "gpt-6.2-sol",
+    "temperature": 0,
+    "extraArgs": ["-c", "model_reasoning_effort=medium"]
   },
   "checks": {
     "forbiddenSecrets": [
